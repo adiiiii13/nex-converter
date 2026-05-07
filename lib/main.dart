@@ -1,121 +1,232 @@
 import 'package:flutter/material.dart';
+import 'package:hive_flutter/hive_flutter.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:ffmpeg_kit_flutter_full/ffmpeg_kit.dart';
+import 'package:ffmpeg_kit_flutter_full/return_code.dart';
+import 'package:ffmpeg_kit_flutter_full/statistics.dart';
+import 'dart:io';
+import 'package:path/path.dart' as p;
 
-void main() {
-  runApp(const MyApp());
+import 'models/history.dart';
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Hive.initFlutter();
+  Hive.registerAdapter(ConversionHistoryAdapter());
+  await Hive.openBox<ConversionHistory>('history');
+  runApp(const VideoConverterApp());
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+class VideoConverterApp extends StatelessWidget {
+  const VideoConverterApp({super.key});
 
-  // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Flutter Demo',
+      title: 'Pro Video Converter',
+      debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
+        brightness: Brightness.dark,
+        primarySwatch: Colors.deepPurple,
+        useMaterial3: true,
+        scaffoldBackgroundColor: const Color(0xFF0F0F1E),
+        cardTheme: CardTheme(
+          color: const Color(0xFF1E1E2E),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        ),
       ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
+      home: const HomeScreen(),
     );
   }
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key});
 
   @override
-  State<MyHomePage> createState() => _MyHomePageState();
+  State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
+class _HomeScreenState extends State<HomeScreen> {
+  final Box<ConversionHistory> historyBox = Hive.box<ConversionHistory>('history');
+  bool _isConverting = false;
+  double _progress = 0.0;
+  String _status = "Ready";
 
-  void _incrementCounter() {
+  Future<void> _pickAndConvert() async {
+    FilePickerResult? result = await FilePicker.platform.pickFiles(
+      type: FileType.video,
+    );
+
+    if (result != null) {
+      File inputFile = File(result.files.single.path!);
+      _showFormatDialog(inputFile);
+    }
+  }
+
+  void _showFormatDialog(File inputFile) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF1E1E2E),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) {
+        return Padding(
+          padding: const EdgeInsets.all(20.0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text("Select Output Format", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 20),
+              ListTile(
+                leading: const Icon(Icons.music_note, color: Colors.blue),
+                title: const Text("Convert to MP3 (Audio)"),
+                onTap: () {
+                  Navigator.pop(context);
+                  _convertVideo(inputFile, 'mp3');
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.movie, color: Colors.green),
+                title: const Text("Convert to MP4 (Video)"),
+                onTap: () {
+                  Navigator.pop(context);
+                  _convertVideo(inputFile, 'mp4');
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _convertVideo(File inputFile, String outputFormat) async {
+    final directory = await getApplicationDocumentsDirectory();
+    final outputFileName = "${p.basenameWithoutExtension(inputFile.path)}_converted.$outputFormat";
+    final outputPath = p.join(directory.path, outputFileName);
+
     setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
+      _isConverting = true;
+      _progress = 0.0;
+      _status = "Converting...";
     });
+
+    String command = "";
+    if (outputFormat == 'mp3') {
+      command = "-i \"${inputFile.path}\" -vn -ar 44100 -ac 2 -b:a 192k \"$outputPath\"";
+    } else {
+      command = "-i \"${inputFile.path}\" -c:v libx264 -preset ultrafast \"$outputPath\"";
+    }
+
+    await FFmpegKit.executeAsync(
+      command,
+      (session) async {
+        final returnCode = await session.getReturnCode();
+        setState(() {
+          _isConverting = false;
+        });
+
+        if (ReturnCode.isSuccess(returnCode)) {
+          final history = ConversionHistory(
+            fileName: outputFileName,
+            filePath: outputPath,
+            format: outputFormat,
+            dateTime: DateTime.now(),
+          );
+          historyBox.add(history);
+          _showSnackBar("Success! Saved to Documents", Colors.green);
+        } else {
+          _showSnackBar("Conversion Failed", Colors.red);
+        }
+      },
+      (log) => print(log.getMessage()),
+      (statistics) {
+        // Simple progress logic (this can be improved with total duration)
+        setState(() {
+          _status = "Processing frames...";
+        });
+      },
+    );
+  }
+
+  void _showSnackBar(String message, Color color) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), backgroundColor: color),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
     return Scaffold(
       appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
+        title: const Text("Video Converter Pro"),
+        centerTitle: true,
+        elevation: 0,
+        backgroundColor: Colors.transparent,
       ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
-        child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
-          children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-          ],
-        ),
+      body: ValueListenableBuilder(
+        valueListenable: historyBox.listenable(),
+        builder: (context, Box<ConversionHistory> box, _) {
+          if (box.isEmpty) {
+            return const Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.video_library_outlined, size: 80, color: Colors.grey),
+                  SizedBox(height: 16),
+                  Text("No conversions yet", style: TextStyle(color: Colors.grey)),
+                ],
+              ),
+            );
+          }
+
+          return ListView.builder(
+            padding: const EdgeInsets.all(16),
+            itemCount: box.length,
+            itemBuilder: (context, index) {
+              final history = box.getAt(box.length - 1 - index);
+              return Card(
+                child: ListTile(
+                  leading: Icon(
+                    history!.format == 'mp3' ? Icons.audiotrack : Icons.videocam,
+                    color: Colors.deepPurpleAccent,
+                  ),
+                  title: Text(history.fileName),
+                  subtitle: Text(history.dateTime.toString().split('.')[0]),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.share, size: 20),
+                    onPressed: () {
+                      // Share logic can be added here
+                    },
+                  ),
+                ),
+              );
+            },
+          );
+        },
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
+      bottomNavigationBar: _isConverting
+          ? Container(
+              padding: const EdgeInsets.all(20),
+              color: const Color(0xFF1E1E2E),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(_status, style: const TextStyle(fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 10),
+                  const LinearProgressIndicator(),
+                ],
+              ),
+            )
+          : null,
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _isConverting ? null : _pickAndConvert,
+        label: const Text("Convert Video"),
+        icon: const Icon(Icons.add),
+        backgroundColor: Colors.deepPurpleAccent,
       ),
     );
   }
