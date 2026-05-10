@@ -3,7 +3,7 @@
 #
 
 list(APPEND FLUTTER_PLUGIN_LIST
-  desktop_drop
+  open_file_linux
 )
 
 list(APPEND FLUTTER_FFI_PLUGIN_LIST

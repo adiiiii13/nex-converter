@@ -1,0 +1,5 @@
+-keep class com.arthenica.ffmpegkit.** { *; }
+-keep class com.arthenica.smartexception.** { *; }
+-dontwarn com.arthenica.**
+-keep class com.dexterous.** { *; }
+-keep class com.google.android.gms.** { *; }

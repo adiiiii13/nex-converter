@@ -59,6 +59,14 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>NexConvert needs access to your gallery to pick videos for conversion.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>NexConvert needs permission to save converted videos to your gallery.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>NexConvert may need microphone access for video processing.</string>
+	<key>NSAppleMusicUsageDescription</key>
+	<string>NexConvert needs access to your music library to convert audio files.</string>
 	<key>UISupportedInterfaceOrientations~ipad</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
