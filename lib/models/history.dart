@@ -16,10 +16,22 @@ class ConversionHistory extends HiveObject {
   @HiveField(3)
   final DateTime dateTime;
 
+  @HiveField(4, defaultValue: 0)
+  int fileSize;
+
+  @HiveField(5, defaultValue: false)
+  bool favorite;
+
+  @HiveField(6, defaultValue: '')
+  String sourceType;
+
   ConversionHistory({
     required this.fileName,
     required this.filePath,
     required this.format,
     required this.dateTime,
+    this.fileSize = 0,
+    this.favorite = false,
+    this.sourceType = 'convert',
   });
 }

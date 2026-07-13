@@ -21,13 +21,16 @@ class ConversionHistoryAdapter extends TypeAdapter<ConversionHistory> {
       filePath: fields[1] as String,
       format: fields[2] as String,
       dateTime: fields[3] as DateTime,
+      fileSize: (fields[4] as int?) ?? 0,
+      favorite: (fields[5] as bool?) ?? false,
+      sourceType: (fields[6] as String?) ?? 'convert',
     );
   }
 
   @override
   void write(BinaryWriter writer, ConversionHistory obj) {
     writer
-      ..writeByte(4)
+      ..writeByte(7)
       ..writeByte(0)
       ..write(obj.fileName)
       ..writeByte(1)
@@ -35,7 +38,13 @@ class ConversionHistoryAdapter extends TypeAdapter<ConversionHistory> {
       ..writeByte(2)
       ..write(obj.format)
       ..writeByte(3)
-      ..write(obj.dateTime);
+      ..write(obj.dateTime)
+      ..writeByte(4)
+      ..write(obj.fileSize)
+      ..writeByte(5)
+      ..write(obj.favorite)
+      ..writeByte(6)
+      ..write(obj.sourceType);
   }
 
   @override

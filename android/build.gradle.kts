@@ -6,14 +6,6 @@ allprojects {
         maven { url = uri("https://dl.cloudsmith.io/public/com/arthenica/ffmpeg-kit/maven/") }
         maven { url = uri("https://oss.sonatype.org/content/repositories/releases") }
     }
-
-    configurations.all {
-        resolutionStrategy.eachDependency {
-            if (requested.group == "com.arthenica" && requested.name.contains("ffmpeg-kit")) {
-                useVersion("6.0")
-            }
-        }
-    }
 }
 
 val newBuildDir: Directory =
